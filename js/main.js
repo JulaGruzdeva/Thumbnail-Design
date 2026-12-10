@@ -79,10 +79,12 @@ const grid = document.getElementById("grid");
 const GALLERY = WORK.filter(w => w !== HERO);
 const perRow = rowSizes(GALLERY.length).flatMap(size => Array(size).fill(size));
 
+// on small screens, collapse the grid after this work and reveal the rest on tap
+const CUTOFF = GALLERY.findIndex(w => w.slug === "too-expensive");
 GALLERY.forEach((w, i) => {
   const el = document.createElement("article");
   // the first row is on the first screen: no reveal animation there
-  el.className = `card card--${perRow[i]}up` + (i < 2 ? "" : " reveal");
+  el.className = `card card--${perRow[i]}up` + (i < 2 ? "" : " reveal") + (CUTOFF >= 0 && i > CUTOFF ? " card--extra" : "");
   el.innerHTML = `
     <button class="card__media" aria-label="Open ${w.title}">
       <img src="assets/work/${w.slug}-800.webp"
@@ -94,6 +96,14 @@ GALLERY.forEach((w, i) => {
     </button>`;
   el.querySelector("button").addEventListener("click", () => openLightbox(WORK.indexOf(w)));
   grid.appendChild(el);
+  if (CUTOFF >= 0 && i === CUTOFF) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "more-works";
+    more.innerHTML = `More works <span aria-hidden="true">↓</span>`;
+    more.addEventListener("click", () => { grid.classList.add("show-all"); more.remove(); });
+    grid.appendChild(more);
+  }
 });
 
 // ---------- before / after (paired two-up); views graph kept but paused ----------
@@ -192,7 +202,10 @@ frame.addEventListener("click", () => openLightbox(WORK.indexOf(HERO)));
 const ease = t => 1 - Math.pow(1 - t, 3);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+const mobileReel = matchMedia("(max-width: 640px)");
+
 function updateReel() {
+  if (mobileReel.matches) return; // mobile uses a simple zoom-in reveal instead of the sticky scroll
   const vh = innerHeight;
   const rect = reel.getBoundingClientRect();
   const p = clamp(-rect.top / (reel.offsetHeight - vh), 0, 1);
@@ -219,6 +232,8 @@ const io = new IntersectionObserver(entries => {
   entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add("is-in"); io.unobserve(e.target); } });
 }, { rootMargin: "0px 0px -6% 0px" });
 document.querySelectorAll(".reveal").forEach(el => io.observe(el));
+// mobile: zoom the reel thumbnail in once when it scrolls into view
+if (mobileReel.matches) { if (reduceMotion) frame.classList.add("is-in"); else io.observe(frame); }
 
 // ---------- services: thumbnail follows the cursor ----------
 const svcList = document.querySelector(".services");
@@ -228,20 +243,50 @@ if (svcList && matchMedia("(hover: hover)").matches) {
   preview.alt = "";
   preview.decoding = "async";
   document.body.appendChild(preview);
-  svcList.querySelectorAll("li").forEach(li => {
-    li.addEventListener("pointerenter", () => {
-      if (li.dataset.img) {
-        preview.src = li.dataset.img;
-        preview.style.setProperty("--rot", li.dataset.rot || "-3deg");
-        preview.classList.add("is-on");
-      }
-    });
-    li.addEventListener("pointerleave", () => preview.classList.remove("is-on"));
-  });
+  let mx = null, my = null; // last known cursor position in the viewport
+  const showAt = li => {
+    if (li && li.dataset.img && mx != null) {
+      if (preview.getAttribute("src") !== li.dataset.img) preview.src = li.dataset.img;
+      preview.style.setProperty("--rot", li.dataset.rot || "-3deg");
+      preview.style.left = mx + "px";
+      preview.style.top = my + "px";
+      preview.classList.add("is-on");
+    } else {
+      preview.classList.remove("is-on");
+    }
+  };
+  // moving the cursor over the list: follow it
   svcList.addEventListener("pointermove", e => {
-    preview.style.left = e.clientX + "px";
-    preview.style.top = e.clientY + "px";
+    mx = e.clientX; my = e.clientY;
+    showAt(e.target.closest("li"));
   }, { passive: true });
+  svcList.addEventListener("pointerleave", () => preview.classList.remove("is-on"));
+  // remember the cursor even when it's not moving, so scroll can reuse it
+  addEventListener("pointermove", e => { mx = e.clientX; my = e.clientY; }, { passive: true });
+  // scrolling with a still cursor: re-check which row sits under it (at the real cursor spot, not the corner)
+  let navTick = false;
+  addEventListener("scroll", () => {
+    if (mx == null || navTick) return;
+    navTick = true;
+    requestAnimationFrame(() => {
+      navTick = false;
+      const el = document.elementFromPoint(mx, my);
+      showAt(el && el.closest ? el.closest(".services li") : null);
+    });
+  }, { passive: true });
+}
+// mobile: no cursor preview, so show each row's thumbnail inline under its text
+if (svcList && matchMedia("(max-width: 640px)").matches) {
+  svcList.querySelectorAll("li").forEach(li => {
+    if (!li.dataset.img) return;
+    const img = document.createElement("img");
+    img.className = "svc-thumb";
+    img.src = li.dataset.img;
+    img.alt = "";
+    img.loading = "lazy";
+    img.decoding = "async";
+    li.appendChild(img);
+  });
 }
 
 // ---------- statement: stays yellow until it scrolls off the top into the black ----------
