@@ -140,6 +140,8 @@ p { margin: 0; }
 
 /* ============ Sections ============ */
 .section { padding: 0 var(--gutter); margin-top: clamp(96px, 12vw, 180px); }
+/* offset anchor targets so the block starts below the sticky header */
+:where(section[id], #top) { scroll-margin-top: 90px; }
 .section--work { margin-top: var(--gap); }
 .section__head {
   display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
