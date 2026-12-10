@@ -1,0 +1,5 @@
+# source artwork (large PNGs) — the site uses optimised copies in assets/
+works/
+
+.DS_Store
+.claude/
